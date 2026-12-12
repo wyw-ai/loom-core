@@ -1,6 +1,6 @@
 # Loom Core 首版目标草案
 
-首版交付独立发版的嵌入式运行库。Loom Remote Agent 和 Loom Chat 各自在本服务进程中使用同一版本的 Core，独立部署、持有状态，并在各自仓库实现领域行为。2026-12-12 已将跨部署互通、路由和资源归属纳入[已确认目标](../../../current/loom-core/design.md)和[首版验收](../../../../spec/README.md#首版验收)。协议和路由以[统一事件协议](../../../../spec/protocol.md)及[路由与资源归属](../../../../spec/routing.md)为准，接口与存储选项见[实现草稿](../../../../proposals/cross-host/README.md)。
+首版交付独立发版的嵌入式运行库。Loom Remote Agent 和 Loom Chat 各自在本服务进程中使用同一版本的 Core，独立部署、持有状态，并在各自仓库实现领域行为。2026-12-12 已将跨部署互通、路由和资源归属纳入[已确认目标](../../../current/loom-core/design.md)和[首版验收](../../../../spec/README.md#首版验收)。协议和路由以[统一事件协议](../../../../spec/protocol.md)及[路由与资源归属](../../../../spec/routing.md)为准，存储边界以[存储与事务](../../../../spec/storage.md)为准，接口示意见[实现草稿](../../../../proposals/cross-host/README.md)。
 
 ## 宿主验收
 
@@ -8,7 +8,8 @@
 | --- | --- |
 | 启动现有 Remote Agent，从对外 API 创建会话并发起 Run | 由真实运行时通过 Core 登记和分发事件、调用已启用插件。既有事件与插件契约的回归用例通过，包括模型回复、工具回执后续跑、进程重启恢复及重复投递。验收核对这些路径实际使用的公共实现及其版本。 |
 | 单独启动零插件 Chat，由普通客户端发起单聊、群聊 | Chat 使用同一版本 Core 提交和分发消息变化。零外部订阅者时可发言，离线接收者可补读并回复，群成员可按权限接收更新。验收环境只需 Chat 及其运行依赖。 |
-| RA 通过 Core 直连 OIS 的 Redis，Windows OIC 从 B 重连到 C | [同一 Session 两次读取](../../../../spec/routing.md#windows-reconnect)分别由当时持有连接的实例派发。工具配置及订阅不变。旧实例不能按旧代次继续派发。 |
+| RA 内嵌 OIC SDK，复用本进程 Core 直连 OIS 的 Redis，Windows OIC 从 B 重连到 C | [同一 Session 两次读取](../../../../spec/routing.md#windows-reconnect)分别由当时持有连接的实例派发。工具配置及订阅不变。旧实例不能按旧代次继续派发。 |
+| 独立 OIC 上的应用经 OIS 调用 RA 通过同一接入协议登记的 Action | [收件与重投](../../../../proposals/cross-host/interop.md#agent-entry)按固定来源和原请求核对。无独占资源时由 RA 的同组实例竞争接手，重复决定只形成一次有效投递。 |
 
 宿主用例与适配代码由各宿主维护。发布验收记录 Core 版本、协议版本和各宿主的版本与结果。下面的故障用例另在 Core 仓库用中性数据验证。
 
@@ -28,6 +29,10 @@
 ## 对照 Remote Agent 的抽取方案
 
 以下为基于 Remote Agent `ce08c12` 的本地抽取设计。Rust 库参与本地数据库事务，保留既有事件与插件入口。只传事件 ID 的做法限于共享同一事件存储的消费者。不同语言、不同存储的部署间使用统一信封，具体产品的适配和验收分别放在各自仓库。
+
+### 存储怎样复用
+
+独立使用时由 Core 打开 SQLite。接入宿主时可以注入现有连接池和事务适配器。Core 管理自己的表与迁移，领域表由宿主管理。联合写入复用同一个本地事务。多实例使用同一 PostgreSQL 数据库和命名空间共享 Core 状态，进程身份及实际连接保持独立。不同部署可同库隔离。[存储验收](../../../../spec/storage.md#tests)
 
 ### 事件如何提交和消费
 
@@ -68,4 +73,4 @@ Remote Agent 继续提供原 Lua 名称，包括 `register_tool`、`register_con
 1. 先让 Remote Agent 在原数据库上改用 Core 的事件实现，沿用 `runtime` 和插件订阅的逻辑键，保留 SQLite 领取状态、Redis Stream 名称及消费组。保留 `objects.seq` 的 Dispatch 历史位置、`outbox.seq` 的发布位置，以及原 HTTP 的可选字段和来源幂等规则。Catalog 激活 Agent 修订时可用它自己已打开的事务写 prompt 事件。验收用旧 HOME 制造未发布和已提交未 ACK 两种中断，重启接续处理。[Dispatch 扫描](https://github.com/wyw-ai/loom-remote-agent/blob/ce08c1282c2be26ec53ad62e7cc3492328178282/src/store/dispatch.rs#L162) · [Catalog 的提交入口](https://github.com/wyw-ai/loom-remote-agent/blob/ce08c1282c2be26ec53ad62e7cc3492328178282/src/catalog/store.rs#L200)
 2. 再让 Remote Agent 通过 Core 装载现有 Lua 包，原名称经宿主适配到相同的工具、钩子和订阅。验收旧包、升级后接续原订阅、运行中停用和撤权。当前实现周期性刷新实例并在调用前复查；新实现须测试并发停用与回调准入的先后，验证停用完成后不会开始新的回调。验收已生成的模型工具快照在授权变更后的行为。
 3. Chat 在自己的进程和库上接入同一 Core 版本。以普通客户端验证单聊、群聊、零在线接收者、提交后撤销读取权及断线补读。两个产品的测试分别执行，Core 的测试只用中性事件和自定义扩展点。
-4. 由 RA 与 OIS 共同验证跨部署调用、回执和通道接管。该路径与原 RA 本地事件流隔离，协议互通和设备派发分别取证。
+4. 由 RA 与 OIS 共同验证双向调用、回执和通道接管。OIS 制定的接入协议和 OIC SDK 由 OI 维护，Core 保持通用。该路径与原 RA 本地事件流隔离，协议互通、设备派发和入口收件分别取证。

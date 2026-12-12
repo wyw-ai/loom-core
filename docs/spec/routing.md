@@ -6,6 +6,7 @@
 
 | 概念 | 谁提供 | 生命周期 |
 | --- | --- | --- |
+| [数据库与命名空间](storage.md#scope) | 宿主在启动时选择权威存储与 `namespace` | 同一部署的实例沿用同一份持久记录。不同命名空间可分别使用相同的订阅名和资源键。 |
 | 通信域与逻辑端点 `(realm, endpoint)` | 配对双方确定可达、获准的逻辑部署 | 扩缩容、重启、重连时保持不变。不同部署即使资源同名也相互隔离。 |
 | 运行实例 `instance` | 端点内启动的一次服务进程 | 同一部署可有多个实例，重启后必须能与旧进程区分。 |
 | 资源键 `routing_key` | 宿主为可独立交接的资源定义，在获准的绑定中发布 | 以 `(realm, 目标端点, routing_key)` 唯一定位。Core 将键视为不透明值。资源离线时仍可存在。 |
@@ -71,7 +72,7 @@ flowchart TD
 
 ## 宿主验收 · Windows OIC 从 OIS-B 重连到 OIS-C
 
-**前置条件。** B 和 C 是通信域 `office` 中同一逻辑端点 `ois-office` 的两个进程。两者共享工具绑定、授权、修订、归属和可恢复的请求状态。两边的通道管理注册同一逻辑订阅。RA `ra-a` 已通过 Core 直连该 OIS 的 Redis，首次发现并选择工具后全程保持同一 Session。
+**前置条件。** B 和 C 是通信域 `office` 中同一逻辑端点 `ois-office` 的两个进程。两者共用 PostgreSQL 中同一份 OIS 业务状态和同一个 Core 命名空间，共享工具绑定、授权、修订、归属和可恢复的请求状态。各进程只持有实际接入本进程的连接。两边的通道管理注册同一逻辑订阅。RA `ra-a` 内嵌 OIC SDK，已通过本进程的 Core 直连该 OIS 的 Redis，首次发现并选择工具后全程保持同一 Session。
 
 | 不随重连变化 | 本用例取值 |
 | --- | --- |
@@ -79,7 +80,7 @@ flowchart TD
 | 通道与主机绑定 | Channel `windows` 绑定 Windows Host `canfuu-windows`。同一 Host 允许有多条通道，不能仅凭主机名选路。 |
 | 请求目标 | `to=ois-office`、`routing_key=channel:windows`、参数 `path=README.md`。RA 适配器从工具绑定带入键与预期来源，模型无需选进程。 |
 
-在 OIS 中，Channel 是具有稳定身份的领域资源。**某个实例当前持有该通道的有效连接**才是这项资源的 Ownership。Core 不解析 Channel、Host 或 Action，也不保存它们之间的业务关系。
+在 OIS 中，Channel 具有稳定身份。本例独占的是通往 Windows 的 WS/WSS 连接，**某个实例当前持有该连接**才是这项资源的 Ownership。固定来源中有通道标识并不必然需要独占资源。例如[反向调用 RA](../proposals/cross-host/interop.md#agent-entry)可由共享状态的合格实例竞争收件。Core 不解析 Channel、Host 或 Action，也不保存它们之间的业务关系。
 
 | 操作 | 必须观察到的结果 |
 | --- | --- |

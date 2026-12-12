@@ -23,3 +23,17 @@
 - 原三项宿主验收保留，另加[Windows OIC 换实例后 RA 继续读取](../../../../spec/routing.md#windows-reconnect)。接管时区分可证明尚未派发、结果未知、结果已保存三种状态。这些是验收要求，尚未在真实集群执行。
 
 讨论继续。[互通草稿](../../../../proposals/cross-host/README.md)中的编码细节、Redis 物理布局、租约时长和语言接口待实现评审。
+
+## 2026-12-12 OIS 标准接入协议
+
+沿用 `initial`，本次以 `6ca73dd` 为基线，更新[目标](../../../current/loom-core/design.md)、[宿主契约](../../../../spec/README.md#宿主接入契约)和[互通案例](../../../../proposals/cross-host/interop.md#agent-entry)。目标文件的 Git 对象哈希为 `82427cda32a932ef9a8b3692939aa22ba1ff2c53`。
+
+- 取消按 Core 和 OIC 区分 Service 来源的提议。由 OIS 定义标准接入协议，独立 OIC 与 RA 内嵌的 OIC SDK 使用同一契约。RA 复用本进程 Core 直连 OIS 的 Redis，保留原生双向通信。
+- 固定来源与临时归属分开核验。OIS 向设备下发时按 WS/WSS 连接归属选实例。调用已登记的 RA 入口时，可由共享收件状态的同组实例竞争处理。验收涵盖可靠收件、重投及撤权。接入协议的字段和 SDK 接口由 OI 维护。
+
+## 2026-12-12 Core 持久化与事务
+
+沿用 `initial`。以上一轮未提交的目标文件 `82427cda32a932ef9a8b3692939aa22ba1ff2c53` 为基线，已同步[项目目标](../../../current/loom-core/design.md)和[存储契约](../../../../spec/storage.md)。目标文件的 Git 对象哈希为 `945228805cd9af26d6e42b62fb28981ee41968b4`。
+
+- Core 自主管理内部数据、迁移和恢复。独立使用默认打开 SQLite，宿主可注入连接或连接池及事务适配器。联合写入由宿主统一提交或回滚。
+- 同一逻辑部署以同一权威库和命名空间共享状态，多实例使用 PostgreSQL。不同命名空间隔离，运行身份和连接归各自进程。Redis Streams 继续承担跨部署传输与调度。
