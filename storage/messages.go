@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"time"
 
 	"github.com/wyw-ai/loom-core/wire"
@@ -116,6 +117,7 @@ type Work struct {
 	ID, Principal, Claim string
 	Command              wire.Envelope
 	Uncertain            bool
+	Redelivery           bool // a repeatable delivery crossed its fence without a receipt
 }
 
 func randomID() string { var id [16]byte; rand.Read(id[:]); return hex.EncodeToString(id[:]) }
@@ -126,23 +128,45 @@ func randomID() string { var id [16]byte; rand.Read(id[:]); return hex.EncodeToS
 func (s *Store) Claim(ctx context.Context, instance string, ttl time.Duration) (Work, error) {
 	w := Work{Claim: randomID()}
 	now := s.now
-	eligible := "(stage='pending' OR (stage IN ('claimed','dispatched') AND expires<=" + now + "))"
-	q := "UPDATE loom_core_commands SET claim=$1, expires=" + now + "+$2,stage=CASE WHEN stage='dispatched' THEN stage ELSE 'claimed' END WHERE ns=$3 AND id=(SELECT c.id FROM loom_core_commands c WHERE c.ns=$3 AND " + eligible + " AND (deadline<=" + now + " OR stage='dispatched' OR resource='' OR EXISTS(SELECT 1 FROM loom_core_cancellation x WHERE x.ns=c.ns AND x.id=c.id) OR EXISTS(SELECT 1 FROM loom_core_owners o WHERE o.ns=c.ns AND o.resource=c.resource AND o.instance=$4 AND o.expires>" + now + ")) ORDER BY deadline,id LIMIT 1) AND " + eligible + " RETURNING id,principal,envelope,stage"
+	eligible := "(stage='pending' OR (stage IN ('claimed','dispatched','unconfirmed') AND expires<=" + now + "))"
+	q := "UPDATE loom_core_commands SET claim=$1, expires=" + now + "+$2,stage=CASE WHEN stage='pending' THEN 'claimed' ELSE stage END WHERE ns=$3 AND id=(SELECT c.id FROM loom_core_commands c WHERE c.ns=$3 AND " + eligible + " AND (deadline<=" + now + " OR stage='dispatched' OR resource='' OR EXISTS(SELECT 1 FROM loom_core_cancellation x WHERE x.ns=c.ns AND x.id=c.id) OR EXISTS(SELECT 1 FROM loom_core_owners o WHERE o.ns=c.ns AND o.resource=c.resource AND o.instance=$4 AND o.expires>" + now + ")) ORDER BY deadline,id LIMIT 1) AND " + eligible + " RETURNING id,principal,envelope,stage"
 	var raw, stage string
 	if err := s.DB.QueryRowContext(ctx, q, w.Claim, ttl.Milliseconds(), s.Namespace, instance).Scan(&w.ID, &w.Principal, &raw, &stage); err != nil {
 		return w, err
 	}
 	w.Uncertain = stage == "dispatched"
+	w.Redelivery = stage == "unconfirmed"
 	return w, json.Unmarshal([]byte(raw), &w.Command)
 }
 func (s *Store) Relinquish(ctx context.Context, w Work) error {
+	if w.Redelivery {
+		return one(s.DB.ExecContext(ctx, "UPDATE loom_core_commands SET expires=0,claim='' WHERE ns=$1 AND id=$2 AND claim=$3 AND stage='unconfirmed'", s.Namespace, w.ID, w.Claim))
+	}
 	return one(s.DB.ExecContext(ctx, "UPDATE loom_core_commands SET stage='pending',claim='' WHERE ns=$1 AND id=$2 AND claim=$3 AND stage='claimed'", s.Namespace, w.ID, w.Claim))
 }
 
 // BeforeDispatch is the final durable fence before an external side effect.
 // Once crossed, recovery cannot treat this request as safely deliverable.
 func (s *Store) BeforeDispatch(ctx context.Context, w Work, h Ownership) error {
-	q := "UPDATE loom_core_commands SET stage='dispatched' WHERE ns=$1 AND id=$2 AND claim=$3 AND stage='claimed' AND expires>" + s.now + " AND deadline>" + s.now
+	return s.fence(ctx, w, h, "stage='dispatched'", "stage='claimed'")
+}
+
+// BeforeDelivery is only for messages whose recipient deduplicates retries.
+// An unacknowledged attempt becomes claimable by the current owner after ttl,
+// even if the sender dies. It cannot reopen an ordinary BeforeDispatch fence.
+func (s *Store) BeforeDelivery(ctx context.Context, w Work, h Ownership, ttl time.Duration) error {
+	if ttl < time.Millisecond {
+		return errors.New("delivery lease must be at least one millisecond")
+	}
+	stage := "stage='claimed'"
+	if w.Redelivery {
+		stage = "stage='unconfirmed'"
+	}
+	return s.fence(ctx, w, h, "stage='unconfirmed',expires="+s.now+"+"+strconv.FormatInt(ttl.Milliseconds(), 10), stage)
+}
+
+func (s *Store) fence(ctx context.Context, w Work, h Ownership, update, stage string) error {
+	q := "UPDATE loom_core_commands SET " + update + " WHERE ns=$1 AND id=$2 AND claim=$3 AND " + stage + " AND expires>" + s.now + " AND deadline>" + s.now
 	args := []any{s.Namespace, w.ID, w.Claim}
 	if w.Command.RoutingKey != "" {
 		if Resource(w.Command) != h.Resource {
@@ -201,7 +225,7 @@ func (s *Store) complete(ctx context.Context, w Work, receipt wire.Envelope, rep
 		return err
 	}
 	defer tx.Rollback()
-	err = one(tx.ExecContext(ctx, "UPDATE loom_core_commands SET stage='done',reply=$1 WHERE ns=$2 AND id=$3 AND claim=$4 AND stage IN ('claimed','dispatched')", string(b), s.Namespace, w.ID, w.Claim))
+	err = one(tx.ExecContext(ctx, "UPDATE loom_core_commands SET stage='done',reply=$1 WHERE ns=$2 AND id=$3 AND claim=$4 AND stage IN ('claimed','dispatched','unconfirmed')", string(b), s.Namespace, w.ID, w.Claim))
 	if err != nil {
 		return err
 	}
