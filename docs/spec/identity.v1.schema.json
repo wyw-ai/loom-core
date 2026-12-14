@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:loom-core:identity:v1",
+  "title": "Loom Core InvocationContext v1",
+  "$ref": "#/$defs/InvocationContext",
+  "$defs": {
+    "ActorRef": {
+      "type": "object",
+      "required": ["issuer", "subject"],
+      "properties": {
+        "issuer": { "type": "string", "minLength": 1, "not": { "pattern": "\\s" } },
+        "subject": { "type": "string", "minLength": 1, "not": { "pattern": "\\s" } }
+      },
+      "additionalProperties": false
+    },
+    "InvocationContext": {
+      "type": "object",
+      "required": ["caller"],
+      "properties": {
+        "caller": { "$ref": "#/$defs/ActorRef" },
+        "on_behalf_of": { "$ref": "#/$defs/ActorRef" },
+        "initiator": { "$ref": "#/$defs/ActorRef" }
+      },
+      "additionalProperties": false
+    }
+  }
+}

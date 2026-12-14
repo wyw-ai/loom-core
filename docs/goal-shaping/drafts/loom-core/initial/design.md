@@ -1,6 +1,6 @@
 # Loom Core 首版目标草案
 
-首版交付独立发版的嵌入式运行库。Loom Remote Agent 和 Loom Chat 各自在本服务进程中使用同一版本的 Core，独立部署、持有状态，并在各自仓库实现领域行为。2026-12-12 已将跨部署互通、路由和资源归属纳入[已确认目标](../../../current/loom-core/design.md)和[首版验收](../../../../spec/README.md#首版验收)。协议和路由以[统一事件协议](../../../../spec/protocol.md)及[路由与资源归属](../../../../spec/routing.md)为准，存储边界以[存储与事务](../../../../spec/storage.md)为准，接口示意见[实现草稿](../../../../proposals/cross-host/README.md)。
+首版交付独立发版的嵌入式运行库。Loom Remote Agent 和 Loom Chat 各自在本服务进程中使用同一版本的 Core，独立部署、持有状态，并在各自仓库实现领域行为。跨部署互通、路由、资源归属和[调用身份](../../../../spec/identity.md)见[已确认目标](../../../current/loom-core/design.md)和[首版验收](../../../../spec/README.md#首版验收)。协议和路由以[统一事件协议](../../../../spec/protocol.md)及[路由与资源归属](../../../../spec/routing.md)为准，存储边界以[存储与事务](../../../../spec/storage.md)为准，接口示意见[实现草稿](../../../../proposals/cross-host/README.md)。
 
 ## 宿主验收
 
@@ -8,6 +8,7 @@
 | --- | --- |
 | 启动现有 Remote Agent，从对外 API 创建会话并发起 Run | 由真实运行时通过 Core 登记和分发事件、调用已启用插件。既有事件与插件契约的回归用例通过，包括模型回复、工具回执后续跑、进程重启恢复及重复投递。验收核对这些路径实际使用的公共实现及其版本。 |
 | 单独启动零插件 Chat，由普通客户端发起单聊、群聊 | Chat 使用同一版本 Core 提交和分发消息变化。零外部订阅者时可发言，离线接收者可补读并回复，群成员可按权限接收更新。验收环境只需 Chat 及其运行依赖。 |
+| 两个程序获准代表同一主体发言，换执行实例后撤销其一 | 按完整 ActorRef 核验调用者与作者。撤销影响对应的委托。换调用者不能沿用旧委托或取回其他程序的回执。 |
 | RA 内嵌 OIC SDK，复用本进程 Core 直连 OIS 的 Redis，Windows OIC 从 B 重连到 C | [同一 Session 两次读取](../../../../spec/routing.md#windows-reconnect)分别由当时持有连接的实例派发。工具配置及订阅不变。旧实例不能按旧代次继续派发。 |
 | 独立 OIC 上的应用经 OIS 调用 RA 通过同一接入协议登记的 Action | [收件与重投](../../../../proposals/cross-host/interop.md#agent-entry)按固定来源和原请求核对。无独占资源时由 RA 的同组实例竞争接手，重复决定只形成一次有效投递。 |
 
@@ -26,9 +27,9 @@
 
 已确认的机制见[事件与插件契约](../../../../spec/README.md)。下文保留源码依据、接口示意和建议的迁移顺序。
 
-## 对照 Remote Agent 的抽取方案
+## 历史抽取依据与宿主接入说明
 
-以下为基于 Remote Agent `ce08c12` 的本地抽取设计。Rust 库参与本地数据库事务，保留既有事件与插件入口。只传事件 ID 的做法限于共享同一事件存储的消费者。不同语言、不同存储的部署间使用统一信封，具体产品的适配和验收分别放在各自仓库。
+下文保留 Remote Agent `ce08c12` 的历史源码定位和抽取动机。当前实现入口见[开发和联验](../../../../../README.md#开发和联验)，身份与回执须按[统一事件协议](../../../../spec/protocol.md)核验。Rust 库参与本地数据库事务，保留既有事件与插件入口。只传事件 ID 的做法限于共享同一事件存储的消费者。不同语言、不同存储的部署间使用统一信封，具体产品的适配和验收分别放在各自仓库。
 
 ### 存储怎样复用
 
@@ -52,9 +53,9 @@
 | 宿主主动调用插件 | 在指定实例、扩展点和调用上下文中执行回调，返回结果 | 决定调用时机、当前版本或快照要求，以及如何使用结果。例如 Remote Agent 组装模型请求时调用上下文扩展点。 |
 | 插件订阅事件 | 保留 `plugin:subscribe` 声明，登记稳定订阅，随实例启停或升级更新处理器；重试时可重新计算，持久结果按订阅与事件去重 | 宿主界定数据可见性和可执行能力。处理积压时复查实例和授权。Lua 订阅返回可持久化的值，具有外部副作用的动作需采用宿主的交付机制。 |
 
-Remote Agent 继续提供原 Lua 名称，包括 `register_tool`、`register_context`、`register_goal_strategy`、`register_compaction_prompt`；已有包可原样装载。Toolset、模型消息、Goal、Note、MCP、OI 和 WebUI 的含义及实现归 Remote Agent。Chat 基础收发允许装载零个插件。新增扩展点的判断标准是，宿主能自己定义、调用并验证它，Core 无需添加按产品名称分支的代码。[Lua 装载及宿主钩子](https://github.com/wyw-ai/loom-remote-agent/blob/ce08c1282c2be26ec53ad62e7cc3492328178282/src/catalog/lua.rs#L93) · [实例和包版本](https://github.com/wyw-ai/loom-remote-agent/blob/ce08c1282c2be26ec53ad62e7cc3492328178282/src/catalog/resources.rs#L446) · [Lua 事件订阅](https://github.com/wyw-ai/loom-remote-agent/blob/ce08c1282c2be26ec53ad62e7cc3492328178282/src/bus/lua_subscriptions.rs#L69)
+Remote Agent 继续提供原 Lua 名称，包括 `register_tool`、`register_context`、`register_goal_strategy`、`register_compaction_prompt`；已有包可原样装载。Toolset、模型消息、Goal、Note 和 WebUI 归 Remote Agent。RA 保留自身管理和上下文工具，外部能力接入由 OI 负责。Chat 基础收发允许装载零个插件。新增扩展点的判断标准是，宿主能自己定义、调用并验证它，Core 无需添加按产品名称分支的代码。[Lua 装载及宿主钩子](https://github.com/wyw-ai/loom-remote-agent/blob/ce08c1282c2be26ec53ad62e7cc3492328178282/src/catalog/lua.rs#L93) · [实例和包版本](https://github.com/wyw-ai/loom-remote-agent/blob/ce08c1282c2be26ec53ad62e7cc3492328178282/src/catalog/resources.rs#L446) · [Lua 事件订阅](https://github.com/wyw-ai/loom-remote-agent/blob/ce08c1282c2be26ec53ad62e7cc3492328178282/src/bus/lua_subscriptions.rs#L69)
 
-### 两个宿主的实际接线
+### 两个宿主的事务与恢复边界
 
 **Remote Agent 的异步工具回执**
 
@@ -64,13 +65,13 @@ Remote Agent 继续提供原 Lua 名称，包括 `register_tool`、`register_con
 
 **Chat 的消息发送和在线通知**
 
-1. Chat 从 RPC 连接取得 Actor，解析目的 Scope 并检查发送权。在同一事务写消息、确定 Scope 内顺序，调用 Core 追加消息变化事件。提交后向发送者返回消息 ID。零插件、对方离线时同样成立。
-2. Chat 的连接管理模块消费该事件，从引用定位消息和 Scope，只向当前仍有读取权的订阅连接推送。推送由 Chat 在数据库写事务外执行。连接可以用消息 ID 识别重复通知；掉线后按 Scope 历史位置分页补读。
-3. 每个宿主有自己的数据库和分发进度。Remote Agent 将来作为聊天客户端时使用 Chat 的公开协议。若 Chat 部署多个在线网关，必须把通知送达持有目标连接的网关；一个竞争消费组只能保证组内有一个处理者领到，不能保证每个网关收到。拓扑由 Chat 决定。[Chat 的收发和恢复契约](https://github.com/wyw-ai/loom-chat/blob/c94da83741df91ee71940cdca859152064ba5124/docs/spec/README.md)
+1. Chat 依据已认证的连接或调用核验实际调用者、必要的代发委托和作者的发言权，解析目标 Scope。在同一事务写消息、确定 Scope 内顺序，调用 Core 追加消息变化事件。提交后向发送者返回消息 ID。零插件、对方离线时同样成立。
+2. Chat 的连接管理模块消费该事件，从引用定位消息和 Scope，只向当前仍有读取权的订阅连接推送消息引用。推送由 Chat 在数据库写事务外执行。连接可以用消息 ID 识别重复通知；掉线后按 Scope 历史位置分页补读。
+3. 每个宿主有自己的数据库和分发进度。接入方经 Chat 的公开协议订阅、补读和发言。若 Chat 部署多个在线网关，必须把通知送达持有目标连接的网关；一个竞争消费组只能保证组内有一个处理者领到，不能保证每个网关收到。拓扑由 Chat 决定。[Chat 的收发和恢复契约](https://github.com/wyw-ai/loom-chat/blob/main/docs/spec/README.md)
 
-### 迁移和判定
+### 宿主接续验收
 
-1. 先让 Remote Agent 在原数据库上改用 Core 的事件实现，沿用 `runtime` 和插件订阅的逻辑键，保留 SQLite 领取状态、Redis Stream 名称及消费组。保留 `objects.seq` 的 Dispatch 历史位置、`outbox.seq` 的发布位置，以及原 HTTP 的可选字段和来源幂等规则。Catalog 激活 Agent 修订时可用它自己已打开的事务写 prompt 事件。验收用旧 HOME 制造未发布和已提交未 ACK 两种中断，重启接续处理。[Dispatch 扫描](https://github.com/wyw-ai/loom-remote-agent/blob/ce08c1282c2be26ec53ad62e7cc3492328178282/src/store/dispatch.rs#L162) · [Catalog 的提交入口](https://github.com/wyw-ai/loom-remote-agent/blob/ce08c1282c2be26ec53ad62e7cc3492328178282/src/catalog/store.rs#L200)
-2. 再让 Remote Agent 通过 Core 装载现有 Lua 包，原名称经宿主适配到相同的工具、钩子和订阅。验收旧包、升级后接续原订阅、运行中停用和撤权。当前实现周期性刷新实例并在调用前复查；新实现须测试并发停用与回调准入的先后，验证停用完成后不会开始新的回调。验收已生成的模型工具快照在授权变更后的行为。
+1. 核对单机 Remote Agent 在原数据库上使用 Core 的事件实现，沿用 `runtime` 和插件订阅的逻辑键，保留 SQLite 领取状态、Redis Stream 名称及消费组。保留 `objects.seq` 的 Dispatch 历史位置、`outbox.seq` 的发布位置，以及原 HTTP 的可选字段和来源幂等规则。Catalog 激活 Agent 修订时可用它自己已打开的事务写 prompt 事件。验收用旧 HOME 制造未发布和已提交未 ACK 两种中断，重启接续处理。[Dispatch 扫描](https://github.com/wyw-ai/loom-remote-agent/blob/ce08c1282c2be26ec53ad62e7cc3492328178282/src/store/dispatch.rs#L162) · [Catalog 的提交入口](https://github.com/wyw-ai/loom-remote-agent/blob/ce08c1282c2be26ec53ad62e7cc3492328178282/src/catalog/store.rs#L200)
+2. 核对 Remote Agent 通过 Core 装载现有 Lua 包的行为，原名称经宿主适配到相同的工具、钩子和订阅。验收旧包、升级后接续原订阅、运行中停用和撤权。验收时测试并发停用与回调准入的先后，验证停用完成后不会开始新的回调。验收已生成的模型工具快照在授权变更后的行为。
 3. Chat 在自己的进程和库上接入同一 Core 版本。以普通客户端验证单聊、群聊、零在线接收者、提交后撤销读取权及断线补读。两个产品的测试分别执行，Core 的测试只用中性事件和自定义扩展点。
 4. 由 RA 与 OIS 共同验证双向调用、回执和通道接管。OIS 制定的接入协议和 OIC SDK 由 OI 维护，Core 保持通用。该路径与原 RA 本地事件流隔离，协议互通、设备派发和入口收件分别取证。
