@@ -108,6 +108,13 @@ func (e Envelope) Validate() error {
 		if e.Deadline == nil || e.Deadline.IsZero() || e.Deadline.Location() != time.UTC || (e.RoutingKey != "" && !nonempty(e.RoutingKey)) {
 			return bad
 		}
+		// Avoid copying large argument payloads with no invocation. A key
+		// containing Unicode escapes must still go through exact decoding.
+		if bytes.Contains(payload, []byte(`"invocation"`)) || bytes.Contains(payload, []byte(`\u`)) {
+			if _, err := e.Invocation(); err != nil {
+				return err
+			}
+		}
 	case "receipt":
 		if e.Seq < 1 || e.Seq > MaxInt {
 			return bad

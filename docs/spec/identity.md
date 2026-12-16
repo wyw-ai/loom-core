@@ -1,8 +1,10 @@
 # ActorRef 与调用身份
 
-**已确认的目标契约，待实现。** Core 统一主体引用和调用身份的传递规则。身份由各发行方管理，最终操作由资源所属宿主授权。单独使用 Core 无需启动身份服务，新增主体种类无需注册 Core 类型。
+Core 统一主体引用和调用身份的传递规则。身份由各发行方管理，最终操作由资源所属宿主授权。单独使用 Core 无需启动身份服务，新增主体种类无需注册 Core 类型。
 
-当前 [Rust](../../src/wire.rs) 与 [Go](../../wire/envelope.go) 的对端校验覆盖信封和相邻端点。[请求记录](../../src/journal.rs)还使用宿主提供的 `principal`。这些机制不能独自证明发言者是谁、谁可以替别人操作。本页规定宿主接入后的共同语义，[JSON Schema](identity.v1.schema.json)仅校验结构。
+**实现范围。** [Rust](../../src/wire/identity.rs) 与 [Go](../../wire/identity.go) 的 `wire` 已提供两个值类型，解码命令时校验已给出的 `payload.invocation`。要求身份的动作由宿主调用 `Envelope::require_invocation` 或 `Envelope.RequireInvocation`，缺失时返回错误。两个实现使用[同一组样例](../../tests/fixtures/)验证字段、编码和比较行为。[JSON Schema](identity.v1.schema.json)用于结构校验，重复键需在原始 JSON 上检查。
+
+宿主需独立核实声明来源、实际调用者和本次操作的有效委托，再把已认证的调用者与已批准的受代表者传给 `InvocationContext::bound_actor` 或 `InvocationContext.BoundActor`。本人操作传 `None` 或 `nil`。两项均匹配才返回对外主体，`initiator` 不参与授权。不能直接拿来信的声明作为核验依据。调用这些方法不会替宿主建立信任关系、查询委托或检查资源权限。[请求记录](../../src/journal.rs)仍使用宿主提供的 `principal`。下文的宿主间授权场景仍待接入联验。
 
 ## 主体引用
 

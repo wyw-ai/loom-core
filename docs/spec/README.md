@@ -4,7 +4,7 @@
 
 - [存储与事务](storage.md)规定独立使用、宿主注入、命名空间隔离、迁移和共同提交。
 - [统一事件协议](protocol.md)规定消息含义、跨部署传输、身份、回执和故障恢复。
-- [主体引用与调用身份](identity.md)规定 `ActorRef`、`InvocationContext`、逐跳核验和授权边界，含[可校验的字段契约](identity.v1.schema.json)。此项目标待实现。
+- [主体引用与调用身份](identity.md)规定 `ActorRef`、`InvocationContext`、逐跳核验和授权边界，含[可校验的字段契约](identity.v1.schema.json)。两端已实现值类型和绑定核对，仍需宿主接入授权策略。
 - [路由与资源归属](routing.md)规定如何选择处理实例、交接资源以及隔离过期的持有者。
 
 [实现说明](../proposals/cross-host/README.md)及[宿主互通样例](../proposals/cross-host/interop.md)给出调用过程。当前 Rust、Go 的消息格式见 [v1 传输](protocol.md#wire-v1)。下文的首版目标包含尚待联调的宿主行为，示例伪代码不定义 SDK 签名。

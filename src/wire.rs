@@ -8,6 +8,9 @@ use sha2::Sha256;
 use std::{fmt, sync::LazyLock};
 use uuid::Uuid;
 
+mod identity;
+pub use identity::{ActorRef, InvocationContext};
+
 static SCHEMA: LazyLock<jsonschema::Validator> = LazyLock::new(|| {
     let schema: Value = serde_json::from_str(include_str!(
         "../docs/proposals/cross-host/envelope.v1.schema.json"
@@ -95,7 +98,11 @@ impl Envelope {
         for k in ["v", "seq", "schema_version"] {
             ensure!(v.get(k).is_none_or(Value::is_u64), "expected integer");
         }
-        Ok(Self(v))
+        let envelope = Self(v);
+        if envelope.field("kind") == "command" {
+            envelope.invocation()?;
+        }
+        Ok(envelope)
     }
     pub fn new(value: Value) -> Result<Self> {
         Self::decode(&serde_json::to_vec(&value)?)

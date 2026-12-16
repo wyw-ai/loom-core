@@ -1,0 +1,28 @@
+null
+{}
+[{"issuer":"one","subject":"jev"}]
+{"caller":null}
+{"caller":["one","jev"]}
+{"caller":{"issuer":"one"}}
+{"caller":{"subject":"jev"}}
+{"caller":{"issuer":"","subject":"jev"}}
+{"caller":{"issuer":"one","subject":""}}
+{"caller":{"issuer":" one","subject":"jev"}}
+{"caller":{"issuer":"one","subject":"j ev"}}
+{"caller":{"issuer":"one","subject":"je\tv"}}
+{"caller":{"issuer":"o\u00a0ne","subject":"jev"}}
+{"caller":{"issuer":"one","subject":"jev\u3000"}}
+{"caller":{"issuer":"\ufeffone","subject":"jev"}}
+{"caller":{"issuer":"one","subject":"\ud800"}}
+{"caller":{"issuer":"one","subject":"\udfff"}}
+{"caller":{"issuer":"one","subject":42}}
+{"caller":{"Issuer":"one","subject":"jev"}}
+{"Caller":{"issuer":"one","subject":"jev"}}
+{"caller":{"issuer":"one","subject":"jev","role":"admin"}}
+{"caller":{"issuer":"one","subject":"jev"},"role":"admin"}
+{"caller":{"issuer":"one","subject":"x","\u0073ubject":"jev"}}
+{"caller":{"issuer":"one","subject":"x"},"caller":{"issuer":"one","subject":"jev"}}
+{"caller":{"issuer":"one","subject":"x"},"on_behalf_of":null}
+{"caller":{"issuer":"one","subject":"x"},"initiator":null}
+{"caller":{"issuer":"one","subject":"x"},"on_behalf_of":{"issuer":"one","subject":" "}}
+{"caller":{"issuer":"one","subject":"x"},"initiator":{"issuer":"one","subject":"jev","name":"other"}}

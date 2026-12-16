@@ -1,0 +1,5 @@
+{"caller":{"issuer":"automation.office","subject":"rule-17"}}
+{"caller":{"issuer":"automation.office","subject":"rule-17"},"on_behalf_of":{"issuer":"one.canfuu","subject":"jev"},"initiator":{"issuer":"accounts.office","subject":"user-5"}}
+{"initiator":{"subject":"user-5","issuer":"accounts.office"},"on_behalf_of":{"subject":"jev","issuer":"one.canfuu"},"caller":{"subject":"rule-\u00317","issuer":"automation.office"}}
+{"caller":{"issuer":"租户:甲","subject":"Jev"},"initiator":{"issuer":"one","subject":"\ud83d\udc31"}}
+{"caller":{"issuer":"租户","subject":"甲:Jev"},"on_behalf_of":{"issuer":"one","subject":"\\ud800"}}

@@ -2,13 +2,13 @@
 
 供 Loom 各产品嵌入的公共事件与插件运行库。宿主保留各自的领域数据和授权规则，通过统一协议发布事实、发出命令、接收回执，在自己定义的扩展点上装载插件。
 
-**开发入口。** 首版同时面向 Remote Agent、OIS 与 Chat。下列规范写明各方需要通过的验收。当前有 Rust 和 Go 实现，统一调用身份及部分宿主接入仍待实现或联调。
+**开发入口。** 首版同时面向 Remote Agent、OIS 与 Chat。下列规范写明各方需要通过的验收。Rust 和 Go 均已提供调用身份结构与绑定核对方法，各宿主仍需接入并联验身份来源和资源授权。
 
 - [已确认的项目目标](docs/goal-shaping/current/loom-core/design.md)
 - [事件、身份与插件契约、宿主接入及首版验收](docs/spec/README.md)
 - [存储、命名空间与事务](docs/spec/storage.md) · [共享与隔离验收](docs/spec/storage.md#tests)
 - [统一事件协议与可靠交付](docs/spec/protocol.md)
-- [主体引用与调用身份](docs/spec/identity.md) · [ActorRef 与 InvocationContext 结构](docs/spec/identity.v1.schema.json)（目标契约，待实现）
+- [主体引用与调用身份](docs/spec/identity.md) · [ActorRef 与 InvocationContext 结构](docs/spec/identity.v1.schema.json)
 - [路由、Subscription 与 Ownership](docs/spec/routing.md) · [Windows 重连接管验收](docs/spec/routing.md#windows-reconnect)
 - [跨宿主实现说明](docs/proposals/cross-host/README.md) · [互通样例](docs/proposals/cross-host/interop.md#vectors)
 - [抽取过程中的历史源码依据](docs/goal-shaping/drafts/loom-core/initial/design.md)
@@ -29,6 +29,7 @@ cargo test --locked -- --include-ignored
 ```
 
 - [跨语言测试](tests/protocol.rs) 启动临时 Go 进程，双向交换事件、命令和回执。覆盖签名、错误对端、乱序、租约过期和重投。`cmd/interop` 只用于协议测试。
+- [Rust 身份测试](tests/identity.rs)与 [Go 身份测试](wire/identity_test.go)读取[同一组 JSON 样例](tests/fixtures/)，可在离线环境运行。
 - [存储测试](tests/storage.rs) 同时打开三个独立的 PostgreSQL 连接池，核对同一事件只提交一次效果。SQLite 用连接中断和不兼容版本验证升级保护。
 - [插件测试](tests/plugins.rs) 验证不可变包版本、实例修订、撤权、事务回滚和重启后继续消费。
 - [可重复投递的接管测试](storage/delivery_test.go)核对未确认的消息和普通外部操作采用不同的恢复方式。
